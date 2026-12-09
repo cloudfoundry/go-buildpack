@@ -1,3 +1,23 @@
+v1.12.0 Dec 09, 2026
+=====================
+
+* Remove Go 1.25.x (series deprecated — two newer major lines exist) for stack(s) cflinuxfs4, cflinuxfs5
+
+
+v1.11.3 Oct 22, 2026
+=====================
+
+* Drop cflinuxfs3 support (stack is EOL)
+
+* Remove legacy dependency tools dep, glide, and godep
+
+* Add go 1.26.12, remove go 1.26.10 for stack(s) cflinuxfs4, cflinuxfs5
+
+* Add go 1.27.5, remove go 1.27.3 for stack(s) cflinuxfs4, cflinuxfs5
+
+
+
+
 v1.11.0 Jul 16, 2026
 ======================
 
