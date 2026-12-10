@@ -6,6 +6,7 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+  workflow_call:
 
 concurrency:
   group: integration-cf-${{ github.ref }}
