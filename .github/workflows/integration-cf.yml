@@ -56,6 +56,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CF_STACK: ${{ matrix.stack }}
+          # One Diego cell in KinD: fewer concurrent specs avoid app start timeouts.
+          GINKGO_NODES: 2
         run: |
           ./scripts/integration.sh --platform cf --github-token "${GITHUB_TOKEN}" \
             --cached "${{ matrix.cached }}" --parallel "${{ matrix.parallel }}"
