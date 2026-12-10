@@ -1,0 +1,52 @@
+name: Integration (CF on KinD)
+
+# Replaces create-cf-infrastructure-and-execute-integration-test-for-go (bbl/GCP).
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+concurrency:
+  group: integration-cf-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  integration-cf:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: cloudfoundry/k8s-deployment/.github/actions/setup-cf@main
+        with:
+          github-token: ${{ github.token }}
+      - name: Create CF space
+        run: |
+          cf create-org pivotal
+          cf create-space "ci-${GITHUB_RUN_ID}" -o pivotal
+          cf target -o pivotal -s "ci-${GITHUB_RUN_ID}"
+      - name: Integration tests (cf platform)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          # Stacks run one after another to avoid resource contention.
+          for stack in $(yq '.stacks[]' dependency/config.yml); do
+            while read -r row; do
+              echo "::group::integration ${stack} ${row}"
+              CF_STACK="${stack}" ./scripts/integration.sh --platform cf --github-token "${GITHUB_TOKEN}" \
+                --cached "$(jq -r .cached <<<"${row}")" --parallel "$(jq -r .parallel <<<"${row}")"
+              echo "::endgroup::"
+            done < <(jq -c '.integration.matrix[]' config.json)
+          done
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          cf events --max=50 || true
+          cf apps || true
+          cf buildpacks || true
+          cf curl /v3/info || true
