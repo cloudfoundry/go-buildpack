@@ -1,0 +1,69 @@
+name: Release
+
+# Replaces ship-it: tag, GitHub release with uncached zips per stack, bump VERSION.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  ship-it:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check tag does not exist
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          if git rev-parse "v${version}" >/dev/null 2>&1; then
+            echo "::error::Tag v${version} already exists, is VERSION up to date?"
+            exit 1
+          fi
+      - name: Package
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          mkdir -p release
+          for stack in $(yq '.stacks[]' dependency/config.yml); do
+            name="go-buildpack-${stack}-v${version}.zip"
+            ./scripts/package.sh --stack "${stack}" --version "${version}" --output "release/${name}"
+            (cd release && sha256sum "${name}" > "${name}.SHA256SUM.txt")
+          done
+      - name: Release notes
+        run: |
+          source scripts/.util/tools.sh
+          util::tools::buildpack-packager::install --directory "${PWD}/.bin"
+          {
+            # Newest CHANGELOG section (heading line + underline are skipped).
+            awk '/^v[0-9][0-9.]*/ {n++; getline; next} n==1' CHANGELOG
+            echo
+            ./.bin/buildpack-packager summary
+            for f in release/*.SHA256SUM.txt; do
+              echo "  * Uncached buildpack SHA256: $(cat "${f}")"
+            done
+          } > notes.md
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          gh release create "v${version}" --target "${GITHUB_SHA}" --title "v${version}" \
+            --notes-file notes.md --generate-notes release/*
+      - name: Bump patch version
+        run: |
+          IFS=. read -r major minor patch < <(tr -d '[:space:]' < VERSION)
+          echo "${major}.${minor}.$((patch + 1))" > VERSION
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "[ci skip] bump to $(cat VERSION)"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

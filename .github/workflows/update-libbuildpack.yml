@@ -1,0 +1,52 @@
+name: Update libbuildpack
+
+on:
+  schedule:
+    - cron: "0 5 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.BOT_GITHUB_TOKEN || github.token }}
+      BRANCH: automation/update-libbuildpack
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.BOT_GITHUB_TOKEN || github.token }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Update libbuildpack
+        run: |
+          source .envrc
+          go get -u github.com/cloudfoundry/libbuildpack
+          go get github.com/golang/mock/gomock
+          go install github.com/onsi/ginkgo/v2/ginkgo@latest
+          (cd /tmp && go install github.com/golang/mock/mockgen@latest)
+          go mod tidy
+          go mod vendor
+          cd src/go
+          go generate || true
+          for d in compile hooks supply finalize; do
+            [[ -d "$d" ]] && (cd "$d" && (go generate || true))
+          done
+          CF_STACK=cflinuxfs4 ginkgo -r -skip-package=integration,brats
+      - name: Open pull request
+        run: |
+          git add .
+          if git diff --cached --quiet; then echo "libbuildpack is up to date"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "${BRANCH}"
+          git commit -m "Update libbuildpack"
+          git push --force-with-lease origin "${BRANCH}"
+          if [[ -z "$(gh pr list --head "${BRANCH}" --state open --json number --jq '.[].number')" ]]; then
+            gh pr create --base "${GITHUB_REF_NAME}" --head "${BRANCH}" \
+              --title "Update libbuildpack" --body "Automated libbuildpack update."
+          fi

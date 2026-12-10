@@ -1,0 +1,17 @@
+stacks:
+- cflinuxfs4
+- cflinuxfs5
+
+# Go source builds need a bootstrap toolchain (same pin as binary-builder/stacks/*.yaml).
+bootstrap:
+  url: https://go.dev/dl/go1.25.9.linux-amd64.tar.gz
+  sha256: 00859d7bd6defe8bf84d9db9e57b9a4467b2887c18cd93ae7460e713db774bc1
+
+# One entry per tracked version line; only the newest patch of a line is kept.
+lines:
+- line: 1.26.X
+  deprecation_date: ""
+  link: https://golang.org/doc/devel/release.html
+- line: 1.27.X
+  deprecation_date: ""
+  link: https://golang.org/doc/devel/release.html
