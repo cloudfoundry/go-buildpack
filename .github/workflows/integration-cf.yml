@@ -16,8 +16,29 @@ permissions:
   contents: read
 
 jobs:
-  integration-cf:
+  matrix:
     runs-on: ubuntu-latest
+    outputs:
+      include: ${{ steps.matrix.outputs.include }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: matrix
+        run: |
+          # One KinD cluster per stack and integration matrix row (cached/uncached).
+          include="$(jq -nc \
+            --argjson stacks "$(yq -o=json -I=0 '.stacks' dependency/config.yml)" \
+            --argjson rows "$(jq -c '.integration.matrix' config.json)" \
+            '[$stacks[] as $s | $rows[] | {stack: $s, cached: .cached, parallel: .parallel}]')"
+          echo "include=${include}" >> "${GITHUB_OUTPUT}"
+
+  integration-cf:
+    name: Integration CF (${{ matrix.stack }}, cached=${{ matrix.cached }})
+    needs: matrix
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.matrix.outputs.include) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -34,16 +55,10 @@ jobs:
       - name: Integration tests (cf platform)
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          CF_STACK: ${{ matrix.stack }}
         run: |
-          # Stacks run one after another to avoid resource contention.
-          for stack in $(yq '.stacks[]' dependency/config.yml); do
-            while read -r row; do
-              echo "::group::integration ${stack} ${row}"
-              CF_STACK="${stack}" ./scripts/integration.sh --platform cf --github-token "${GITHUB_TOKEN}" \
-                --cached "$(jq -r .cached <<<"${row}")" --parallel "$(jq -r .parallel <<<"${row}")"
-              echo "::endgroup::"
-            done < <(jq -c '.integration.matrix[]' config.json)
-          done
+          ./scripts/integration.sh --platform cf --github-token "${GITHUB_TOKEN}" \
+            --cached "${{ matrix.cached }}" --parallel "${{ matrix.parallel }}"
       - name: Diagnostics on failure
         if: failure()
         run: |
