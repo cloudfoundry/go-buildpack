@@ -75,8 +75,6 @@ jobs:
 
   publish:
     needs: [retrieve, compile]
-    # A stack that fails to compile must not block the others.
-    if: ${{ !cancelled() && needs.retrieve.outputs.has_work == 'true' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -110,10 +108,6 @@ jobs:
           while read -r e; do
             version="$(jq -r .version <<<"$e")"
             stack="$(jq -r .stack <<<"$e")"
-            if ! ls dl/go_"${version}"_linux_x64_"${stack}"_*.tgz >/dev/null 2>&1; then
-              echo "::warning::no artifact for go ${version} on ${stack}, skipping"
-              continue
-            fi
             file="$(basename "$(ls dl/go_"${version}"_linux_x64_"${stack}"_*.tgz)")"
             aws s3 cp --only-show-errors "dl/${file}" "s3://${BUCKET}/dependencies/go/${file}"
             dependency/update-manifest.rb \
